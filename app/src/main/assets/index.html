@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y AI</title>
+<style>
+*{box-sizing:border-box;font-family:sans-serif}
+body{margin:0;background:#12081f;color:#fff;height:100dvh;display:flex;flex-direction:column}
+header{padding:14px;background:#1e1033;display:flex;gap:10px;align-items:center}
+header b{font-size:24px;color:#c084fc;flex:1}
+select{background:#2a1450;color:#fff;border:1px solid #7c3aed;border-radius:12px;padding:10px}
+#msgs{flex:1;overflow:auto;padding:12px}
+.msg{max-width:85%;padding:10px 13px;margin:7px 0;border-radius:14px;clear:both;white-space:pre-wrap;word-wrap:break-word;line-height:1.7}
+.me{background:#5b21b6;float:left}
+.other{background:#1e1033;float:right}
+.msg img{max-width:100%;border-radius:12px}
+#bar{display:flex;gap:8px;padding:10px;background:#1e1033}
+#text{flex:1;padding:13px;border-radius:24px;border:1px solid #4c1d95;background:#12081f;color:#fff;font-size:16px;min-width:0}
+button{border:0;border-radius:50%;width:50px;height:50px;background:#7c3aed;color:#fff;font-size:20px;flex:none}
+.small{width:auto;height:auto;border-radius:12px;padding:9px 14px;font-size:15px;margin-top:8px}
+iframe{width:100%;height:350px;border:0;border-radius:12px;background:#fff;margin-top:8px}
+</style>
+</head>
+<body>
+<header><b>Y AI 🤖</b>
+<button onclick="setKey()" style="width:44px;height:44px;background:#3b0764">🔑</button>
+<select id="mode">
+<option value="صاحب جدع صريح وبيهزر هزار تقيل وبيرد بالمصري من غير لف ودوران">الصاحب الجدع</option>
+<option value="متنمر هزار بيتريق تريقة خفيفة وبيرد بالمصري بس من غير إهانة حقيقية">المتنمر هزار</option>
+<option value="حكيم هادي بيشرح ببساطة وبالمصري">الحكيم</option>
+<option value="مبرمج عبقري بيكتب كود نضيف وبيشرح بالمصري">المبرمج</option>
+</select></header>
+<div id="msgs"></div>
+<div id="bar">
+<button onclick="mic()" style="background:#3b0764">🎤</button>
+<input id="text" placeholder="اسألني أي حاجة... أو اكتب ارسم: قطة">
+<button onclick="send()">➤</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let hist=[];
+function add(t,cls){
+  const d=document.createElement('div');
+  d.className='msg '+cls; d.textContent=t;
+  $('msgs').appendChild(d);
+  $('msgs').scrollTop=$('msgs').scrollHeight;
+  return d;
+}
+function setKey(){
+  const k=prompt('الصق مفتاح Gemini هنا');
+  if(k&&k.trim()){localStorage.setItem('gemKey',k.trim());add('اتحفظ المفتاح ✅ اسألني بقى','other');}
+}
+add(localStorage.getItem('gemKey')?'أهلًا بيك 👋 اسألني، أو اكتب "ارسم:" ووصف الصورة، أو اطلب كود وهشغّلهولك هنا.':'أهلًا بيك 👋 دوس زرار 🔑 فوق والصق مفتاح Gemini الأول عشان أشتغل.','other');
+async function send(){
+  const t=$('text').value.trim(); if(!t) return;
+  $('text').value=''; add(t,'me');
+  if(t.startsWith('ارسم:')||t.startsWith('ارسم ')){
+    const p=t.replace('ارسم:','').replace('ارسم','').trim();
+    const d=add('برسم... 🎨','other');
+    const img=new Image();
+    img.onload=()=>{d.textContent='';d.appendChild(img);$('msgs').scrollTop=$('msgs').scrollHeight};
+    img.onerror=()=>d.textContent='الصورة فشلت، استنى شوية وجرب تاني';
+    img.src='https://image.pollinations.ai/prompt/'+encodeURIComponent(p)+'?width=768&height=768&seed='+Date.now();
+    return;
+  }
+  if(!localStorage.getItem('gemKey')) return add('حط المفتاح الأول من زرار 🔑 فوق','other');
+  hist.push('المستخدم: '+t);
+  const wait=add('بيفكر... 🤔','other');
+  try{
+    const prompt='انت Y AI، شخصيتك: '+$('mode').value+'. رد باختصار مفيد. لو طلب كود HTML حطه كامل جوه ```html و ```\n'+hist.slice(-8).join('\n')+'\nY AI:';
+    const ans=await askAI(prompt);
+    wait.remove(); const d=add(ans,'other');
+    hist.push('Y AI: '+ans);
+    const m=ans.match(/```html([\s\S]*?)```/);
+    if(m){
+      const b=document.createElement('button');
+      b.className='small'; b.textContent='▶️ شغّل الكود';
+      b.onclick=()=>{
+        const f=document.createElement('iframe');
+        f.srcdoc=m[1]; d.appendChild(f);
+      };
+      d.appendChild(document.createElement('br')); d.appendChild(b);
+    }
+    speak(ans.replace(/```[\s\S]*?```/g,'الكود جاهز تحت'));
+  }catch(e){ wait.textContent='في مشكلة، اتأكد من النت والمفتاح وجرب تاني'; }
+}
+async function askAI(prompt){
+  const key=localStorage.getItem('gemKey');
+  const models=['gemini-2.5-flash','gemini-2.0-flash','gemini-flash-latest'];
+  for(const model of models){
+    try{
+      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+key,{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
+      const j=await r.json();
+      const a=j.candidates&&j.candidates[0].content.parts.map(p=>p.text||'').join('');
+      if(a) return a.trim();
+      if(j.error&&j.error.message.includes('API key')) return 'المفتاح غلط، دوس 🔑 وحطه تاني صح';
+    }catch(e){}
+  }
+  return 'معرفتش أرد، ممكن الحد اليومي خلص أو النت ضعيف، جرب تاني';
+}
+function speak(t){
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(t.slice(0,300));
+    u.lang='ar-EG'; speechSynthesis.speak(u);
+  }catch(e){}
+}
+function mic(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R) return add('المايك مش شغال في النسخة دي، هنظبطه من الأندرويد نفسه','other');
+  const r=new R(); r.lang='ar-EG';
+  r.onresult=e=>{$('text').value=e.results[0][0].transcript;send()};
+  r.start(); add('سامعك... اتكلم 🎤','other');
+}
+$('text').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+</script>
+</body>
+</html>
